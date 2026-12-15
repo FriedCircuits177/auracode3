@@ -634,7 +634,9 @@
                 "version": "9.2.0"
             }
         },
-        "upload_options": {},
+        "upload_options": {"description": "Made by Isaac, Tingyu",
+    "icon": "clawbot",
+    "slot": 1},
         "use_early_access": false
     }
 }

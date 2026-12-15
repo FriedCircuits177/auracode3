@@ -16,13 +16,29 @@
 #include "auralib/driver.h"
 #include "auralib/autonomous.h"
 #include "auralib/match_settings.h"
+#include "auralib/routines.h"
+#include "auralib/definitions.h"
+#include "auralib/match_setup.h"
+#include "auralib/hardware_config.h"
 
-void initialize() {}
+void initialize() {
+    imu.reset(true);
+    while (imu.is_calibrating()) {}
+
+    initialise_field_values();
+    init_auton_data();
+
+    cascade_pid.start();
+}
 
 void disabled() {}
 
 void competition_initialize() {}
 
-void autonomous() {}
+void autonomous() {
+    selected_routine();
+}
 
-void opcontrol() {}
+void opcontrol() {
+    driver();
+}
