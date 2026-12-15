@@ -22,13 +22,15 @@
 #include "auralib/hardware_config.h"
 
 void initialize() {
-    imu.reset(true);
-    while (imu.is_calibrating()) {}
-
+    base.calibrate();
+    while (imu.is_calibrating()) {pros::delay(10);}
     initialise_field_values();
     init_auton_data();
 
     cascade_pid.start();
+
+    trailer_piston.set_value(false); //trailer defaults to UP (piston retracted)
+    passive_toggle_piston.set_value(false); //toggle piston defaults to RETRACTED, wings default UP, back toggle defaults UP
 }
 
 void disabled() {}

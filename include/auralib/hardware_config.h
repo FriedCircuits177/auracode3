@@ -30,8 +30,8 @@
 
 // 3-wire ADI ports (pneumatics)
 
-#define LEFT_PASSIVE_TOGGLE 'A'
-#define RIGHT_PASSIVE_TOGGLE 'B'
+#define PASSIVE_TOGGLE 'A'
+#define TRAILER 'B'
 
 
 // * The following are practical definitions of the hardware objects and need not be touched. *
@@ -46,8 +46,8 @@ inline pros::Motor active_toggle_motor(ACTIVE_TOGGLE);
 
 inline pros::Motor claw_motor(CLAW);
 
-inline pros::adi::DigitalOut left_passive_toggle_piston(LEFT_PASSIVE_TOGGLE);
-inline pros::adi::DigitalOut right_passive_toggle_piston(RIGHT_PASSIVE_TOGGLE);
+inline pros::adi::DigitalOut passive_toggle_piston(PASSIVE_TOGGLE);
+inline pros::adi::DigitalOut trailer_piston(TRAILER);
 
 inline pros::IMU imu(IMU_PORT);
 inline pros::Rotation horizontal_encoder (HORIZONTAL_ENCODER);
