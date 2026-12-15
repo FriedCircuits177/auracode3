@@ -8,7 +8,7 @@
 #include "pros/rotation.hpp"
 #include "auralib/pid/pid.h"
 #include "auralib/lift.h"
-
+#include "auralib/claw.h"
 // * The following are to be tuned according to hardware. *
 
 // V5 Smart Ports (Motors/Sensors):
@@ -103,3 +103,5 @@ inline auralib::PidController cascade_pid(
     "CascadePID");
 
 inline Lift lift(cascade_pid, [] { cascade_motors.tare_position_all(); });
+
+inline Claw claw;

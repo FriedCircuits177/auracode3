@@ -19,5 +19,3 @@ struct Claw {
         claw_motor.move(std::abs(power));
     }
 };
-
-inline Claw claw;
