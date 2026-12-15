@@ -29,8 +29,7 @@ void initialize() {
     init_auton_data();
 
     lift.zero();          // cascade is guaranteed fully down here
-    cascade_pid.start();
-
+    lift.start();
     trailer_piston.set_value(false); //trailer defaults to UP (piston retracted)
     passive_toggle_piston.set_value(false); //toggle piston defaults to RETRACTED, wings default UP, back toggle defaults UP
 }

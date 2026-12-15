@@ -1,6 +1,10 @@
 #pragma once
 
-#include "auralib/hardware_config.h"
+#include <functional>
+#include <utility>
+
+#include "auralib/pid/pid.h"
+#include "pros/rtos.hpp"
 
 // Scoring goal base heights.
 enum class Goals {
@@ -27,15 +31,16 @@ enum class RaiseHeight : int {
     Stack_6 = 6
 };
 
-// All heights are in the same units as cascade_pid's measurement
+// All heights are in the same units as the PID measurement
 // (motor encoder degrees, see hardware_config.h).
 struct LiftConfig {
     double alliance_base = 0.0;
     double neutral_base = 0.0;
     double centre_base = 0.0;
 
-    double cup_offset = 0.0;  // added for LoadType::CupDown
-    double stack_step = 0.0;  // added per RaiseHeight level
+    double cup_offset = 0.0;        // added for LoadType::CupDown
+    double pin_score_offset = 0.0;  // lowered for LoadType::PinDown when scoring
+    double stack_step = 0.0;        // added per RaiseHeight level
 };
 
 // Tune these values (motor degrees).
@@ -44,11 +49,19 @@ inline LiftConfig lift_config{
     .neutral_base = 0.0,
     .centre_base = 0.0,
     .cup_offset = 0.0,
+    .pin_score_offset = 0.0,
     .stack_step = 0.0,
 };
 
-class Lift {
+class Lift : public auralib::PidController {
 public:
+    using Tare = std::function<void()>;
+
+    // Shares the state of the supplied controller; Lift does not own a
+    // separate PID instance. The optional tare callback is invoked by zero().
+    explicit Lift(auralib::PidController& pid, Tare tare = {})
+        : auralib::PidController(pid), tare_(std::move(tare)) {}
+
     // Pure calculation; useful for debugging and tests.
     double targetHeight(Goals goal, LoadType load, RaiseHeight height) const {
         double base = 0.0;
@@ -68,31 +81,48 @@ public:
 
     // Async: updates the PID target and returns immediately.
     void raiseToScore(Goals goal, LoadType load, RaiseHeight height) {
-        cascade_pid.setTarget(targetHeight(goal, load, height));
-        cascade_pid.setEnabled(true);
+        setTarget(targetHeight(goal, load, height));
+        setEnabled(true);
+    }
+
+    // Lowers the target to complete scoring.
+    // If async is false, blocks until the lift reaches the target (isSettled()).
+    void score(LoadType load_type, bool async = false) {
+        const double offset = (load_type == LoadType::CupDown)
+            ? lift_config.cup_offset
+            : lift_config.pin_score_offset;
+
+        setTarget(getTarget() - offset);
+        setEnabled(true);
+
+        if (!async) {
+            while (!isSettled()) {
+                pros::delay(10);
+            }
+        }
     }
 
     // Return to the fully-down position.
     void lower() {
-        cascade_pid.setTarget(0.0);
-        cascade_pid.setEnabled(true);
+        setTarget(0.0);
+        setEnabled(true);
     }
 
     // Hold the current height (used when leaving manual control).
     void hold() {
-        cascade_pid.setTarget(cascade_motors.get_position());
-        cascade_pid.setEnabled(true);
+        setTarget(getMeasurement());
+        setEnabled(true);
     }
 
     // Establish the current (fully-down) position as zero.
     // Call once in initialize() while the cascade is fully down.
     void zero() {
-        cascade_motors.tare_position_all();
-        cascade_pid.setTarget(0.0);
+        if (tare_) tare_();
+        setTarget(0.0);
     }
 
-    bool isSettled() const { return cascade_pid.isSettled(); }
-    double currentHeight() const { return cascade_motors.get_position(); }
-};
+    double currentHeight() const { return getMeasurement(); }
 
-inline Lift lift;
+private:
+    Tare tare_;
+};

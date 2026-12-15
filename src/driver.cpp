@@ -25,11 +25,11 @@ void driver() {
         const bool l2 = master.get_digital(pros::E_CONTROLLER_DIGITAL_L2);
 
         if (l1) {
-            cascade_pid.setEnabled(false);
+            lift.setEnabled(false);
             cascade_motors.move(127);
             cascade_manual = true;
         } else if (l2) {
-            cascade_pid.setEnabled(false);
+            lift.setEnabled(false);
             cascade_motors.move(-127);
             cascade_manual = true;
         } else if (cascade_manual) {

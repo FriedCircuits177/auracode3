@@ -47,6 +47,10 @@ struct PidConfig {
  * Call start() to spawn the background PROS task. The task runs update() every
  * config.period milliseconds until stop() is called (or the object is destroyed).
  * update() is also public so the controller can be stepped manually in tests.
+ *
+ * The controller's state is shared between PidController objects constructed
+ * from one another, which lets subclasses (such as Lift) wrap an existing
+ * controller without duplicating its state or task.
  */
 class PidController {
 public:
@@ -54,113 +58,171 @@ public:
     using Output = std::function<void(double)>;
 
     PidController(PidConfig config, Measurement measure, Output apply, const char* name = "PID")
-        : config_(config), measure_(std::move(measure)), apply_(std::move(apply)), name_(name) {}
+        : state_(std::make_shared<State>(config, std::move(measure), std::move(apply), name)) {}
 
-    ~PidController() { stop(); }
+    /** @brief Share the state of another controller. */
+    explicit PidController(PidController& other) : state_(other.state_) {
+        state_->owners.fetch_add(1);
+    }
+
+    ~PidController() {
+        if (state_->owners.fetch_sub(1) == 1) stop();
+    }
 
     PidController(const PidController&) = delete;
     PidController& operator=(const PidController&) = delete;
 
     /** @brief Spawn the background task. Idempotent. */
     void start() {
-        if (task_) return;
-        running_.store(true);
-        task_ = std::make_unique<pros::Task>([this] { taskLoop(); }, name_);
+        if (state_->task) return;
+        state_->running.store(true);
+        auto state = state_;
+        state_->task = std::make_unique<pros::Task>([state] { taskLoop(state); }, state->name);
     }
 
     /** @brief Stop and destroy the background task. Idempotent. */
     void stop() {
-        if (!task_) return;
-        running_.store(false);
-        task_->remove();
-        task_.reset();
+        if (!state_->task) return;
+        state_->running.store(false);
+        state_->task->remove();
+        state_->task.reset();
     }
 
-    bool isRunning() const { return task_ != nullptr; }
+    bool isRunning() const { return state_->task != nullptr; }
 
     void setConfig(const PidConfig& config) {
-        mutex_.take();
-        config_ = config;
-        mutex_.give();
+        state_->mutex.take();
+        state_->config = config;
+        state_->mutex.give();
     }
 
     PidConfig getConfig() const {
-        mutex_.take();
-        PidConfig config = config_;
-        mutex_.give();
+        state_->mutex.take();
+        PidConfig config = state_->config;
+        state_->mutex.give();
         return config;
     }
 
     /** @brief Set the target and clear integral/derivative/settled state. */
     void setTarget(double target) {
-        mutex_.take();
-        target_ = target;
-        integral_ = 0.0;
-        prevError_ = 0.0;
-        derivativeFiltered_ = 0.0;
-        prevTime_ = 0;
-        settling_ = false;
-        settled_ = false;
-        mutex_.give();
+        state_->mutex.take();
+        state_->target = target;
+        state_->integral = 0.0;
+        state_->prevError = 0.0;
+        state_->derivativeFiltered = 0.0;
+        state_->prevTime = 0;
+        state_->settling = false;
+        state_->settled = false;
+        state_->mutex.give();
     }
 
     double getTarget() const {
-        mutex_.take();
-        double target = target_;
-        mutex_.give();
+        state_->mutex.take();
+        double target = state_->target;
+        state_->mutex.give();
         return target;
     }
 
     void setEnabled(bool enabled) {
-        mutex_.take();
-        enabled_ = enabled;
-        mutex_.give();
+        state_->mutex.take();
+        state_->enabled = enabled;
+        state_->mutex.give();
     }
 
     bool isEnabled() const {
-        mutex_.take();
-        bool enabled = enabled_;
-        mutex_.give();
+        state_->mutex.take();
+        bool enabled = state_->enabled;
+        state_->mutex.give();
         return enabled;
     }
 
     /** @brief Clear integral, derivative, timing, and settle state. */
     void reset() {
-        mutex_.take();
-        integral_ = 0.0;
-        prevError_ = 0.0;
-        derivativeFiltered_ = 0.0;
-        prevTime_ = 0;
-        settling_ = false;
-        settled_ = false;
-        output_ = 0.0;
-        error_ = 0.0;
-        mutex_.give();
+        state_->mutex.take();
+        state_->integral = 0.0;
+        state_->prevError = 0.0;
+        state_->derivativeFiltered = 0.0;
+        state_->prevTime = 0;
+        state_->settling = false;
+        state_->settled = false;
+        state_->output = 0.0;
+        state_->error = 0.0;
+        state_->mutex.give();
     }
 
     bool isSettled() const {
-        mutex_.take();
-        bool settled = settled_;
-        mutex_.give();
+        state_->mutex.take();
+        bool settled = state_->settled;
+        state_->mutex.give();
         return settled;
     }
 
     double getOutput() const {
-        mutex_.take();
-        double output = output_;
-        mutex_.give();
+        state_->mutex.take();
+        double output = state_->output;
+        state_->mutex.give();
         return output;
     }
 
     double getError() const {
-        mutex_.take();
-        double error = error_;
-        mutex_.give();
+        state_->mutex.take();
+        double error = state_->error;
+        state_->mutex.give();
         return error;
+    }
+
+    /** @brief Read the current process value from the measurement callback. */
+    double getMeasurement() const {
+        return state_->measure ? state_->measure() : 0.0;
     }
 
     /** @brief Run one PID iteration. Called by the task; safe to call manually. */
     void update() {
+        updateState(*state_);
+    }
+
+private:
+    struct State {
+        State(PidConfig config, Measurement measure, Output apply, const char* name)
+            : config(config), measure(std::move(measure)), apply(std::move(apply)), name(name) {}
+
+        mutable pros::Mutex mutex;
+        PidConfig config;
+        Measurement measure;
+        Output apply;
+        const char* name;
+
+        std::unique_ptr<pros::Task> task;
+        std::atomic<bool> running{false};
+        std::atomic<int> owners{1};
+
+        double target = 0.0;
+        bool enabled = true;
+        double integral = 0.0;
+        double prevError = 0.0;
+        double derivativeFiltered = 0.0;
+        uint32_t prevTime = 0;
+        bool settling = false;
+        uint32_t settleStart = 0;
+        bool settled = false;
+        double output = 0.0;
+        double error = 0.0;
+    };
+
+    static void taskLoop(std::shared_ptr<State> state) {
+        while (state->running.load()) {
+            updateState(*state);
+
+            uint32_t period;
+            state->mutex.take();
+            period = state->config.period;
+            state->mutex.give();
+
+            pros::Task::delay(period);
+        }
+    }
+
+    static void updateState(State& state) {
         PidConfig cfg;
         double target;
         bool enabled;
@@ -172,22 +234,22 @@ public:
         uint32_t settleStart;
         bool settled;
 
-        mutex_.take();
-        cfg = config_;
-        target = target_;
-        enabled = enabled_;
-        integral = integral_;
-        prevError = prevError_;
-        derivativeFiltered = derivativeFiltered_;
-        prevTime = prevTime_;
-        settling = settling_;
-        settleStart = settleStart_;
-        settled = settled_;
-        mutex_.give();
+        state.mutex.take();
+        cfg = state.config;
+        target = state.target;
+        enabled = state.enabled;
+        integral = state.integral;
+        prevError = state.prevError;
+        derivativeFiltered = state.derivativeFiltered;
+        prevTime = state.prevTime;
+        settling = state.settling;
+        settleStart = state.settleStart;
+        settled = state.settled;
+        state.mutex.give();
 
         if (!enabled) return;
 
-        const double measurement = measure_ ? measure_() : 0.0;
+        const double measurement = state.measure ? state.measure() : 0.0;
         const uint32_t now = pros::millis();
 
         double dt = (prevTime == 0) ? (cfg.period / 1000.0) : (now - prevTime) / 1000.0;
@@ -228,55 +290,22 @@ public:
             settled = false;
         }
 
-        mutex_.take();
-        integral_ = integral;
-        prevError_ = error;
-        derivativeFiltered_ = derivativeFiltered;
-        prevTime_ = now;
-        settling_ = settling;
-        settleStart_ = settleStart;
-        settled_ = settled;
-        output_ = output;
-        error_ = error;
-        mutex_.give();
+        state.mutex.take();
+        state.integral = integral;
+        state.prevError = error;
+        state.derivativeFiltered = derivativeFiltered;
+        state.prevTime = now;
+        state.settling = settling;
+        state.settleStart = settleStart;
+        state.settled = settled;
+        state.output = output;
+        state.error = error;
+        state.mutex.give();
 
-        if (apply_) apply_(output);
+        if (state.apply) state.apply(output);
     }
 
-private:
-    void taskLoop() {
-        while (running_.load()) {
-            update();
-
-            uint32_t period;
-            mutex_.take();
-            period = config_.period;
-            mutex_.give();
-
-            pros::Task::delay(period);
-        }
-    }
-
-    mutable pros::Mutex mutex_;
-    PidConfig config_;
-    Measurement measure_;
-    Output apply_;
-    const char* name_;
-
-    std::unique_ptr<pros::Task> task_;
-    std::atomic<bool> running_{false};
-
-    double target_ = 0.0;
-    bool enabled_ = true;
-    double integral_ = 0.0;
-    double prevError_ = 0.0;
-    double derivativeFiltered_ = 0.0;
-    uint32_t prevTime_ = 0;
-    bool settling_ = false;
-    uint32_t settleStart_ = 0;
-    bool settled_ = false;
-    double output_ = 0.0;
-    double error_ = 0.0;
+    std::shared_ptr<State> state_;
 };
 
 } // namespace auralib

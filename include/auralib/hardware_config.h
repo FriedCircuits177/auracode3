@@ -7,6 +7,7 @@
 #include "pros/motor_group.hpp"
 #include "pros/rotation.hpp"
 #include "auralib/pid/pid.h"
+#include "auralib/lift.h"
 
 // * The following are to be tuned according to hardware. *
 
@@ -100,3 +101,5 @@ inline auralib::PidController cascade_pid(
     [] { return cascade_motors.get_position(); },
     [](double out) { cascade_motors.move_voltage(out * 12000.0 / 127.0); },
     "CascadePID");
+
+inline Lift lift(cascade_pid, [] { cascade_motors.tare_position_all(); });
