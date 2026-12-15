@@ -20,6 +20,7 @@
 #include "auralib/definitions.h"
 #include "auralib/match_setup.h"
 #include "auralib/hardware_config.h"
+#include "auralib/lift.h"
 
 void initialize() {
     base.calibrate();
@@ -27,6 +28,7 @@ void initialize() {
     initialise_field_values();
     init_auton_data();
 
+    lift.zero();          // cascade is guaranteed fully down here
     cascade_pid.start();
 
     trailer_piston.set_value(false); //trailer defaults to UP (piston retracted)
