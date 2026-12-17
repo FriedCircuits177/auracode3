@@ -3,6 +3,7 @@
 #include "auralib/hardware_config.h"
 #include "auralib/claw.h"
 #include "main.h"
+#include "pros/misc.h"
 
 void driver() {
     // Hold the cascade at its current height until manual control is used.
@@ -23,6 +24,8 @@ void driver() {
         const bool l1 = master.get_digital(pros::E_CONTROLLER_DIGITAL_L1);
         const bool l2 = master.get_digital(pros::E_CONTROLLER_DIGITAL_L2);
 
+        const bool up = master.get_digital(pros::E_CONTROLLER_DIGITAL_UP);
+        const bool down = master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN);
         if (l1) {
             cascade_pid.setEnabled(false);
             cascade_motors.move(127);
@@ -35,6 +38,14 @@ void driver() {
             cascade_pid.setTarget(cascade_motors.get_position());
             cascade_pid.setEnabled(true);
             cascade_manual = false;
+        }
+
+        if (up){
+            active_toggle_motor.move(127);
+        } else if (down){
+            active_toggle_motor.move(-127);
+        }else{
+            active_toggle_motor.move(0);
         }
 
         // Claw: R1 closes, R2 opens, otherwise stop

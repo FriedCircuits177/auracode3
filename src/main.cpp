@@ -27,6 +27,7 @@ void initialize() {
 
     initialise_field_values();
     init_auton_data();
+    initialise_motor_brake_modes();
 
     cascade_pid.start();
 }

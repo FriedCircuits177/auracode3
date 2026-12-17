@@ -1,9 +1,11 @@
+#include "auralib/hardware_config.h"
 #include "lemlib/api.hpp"
 #include "auralib/definitions.h"
 #include "auralib/match_setup.h"
 #include "auralib/match_settings.h"
 #include "auralib/autonomous.h"
 #include "main.h"
+#include "pros/motors.h"
 #include <vector>
 
 
@@ -59,3 +61,11 @@ void init_auton_data(){
 }
 
 //Uncomment the selected autonomous routine within this function to have it run during the match.
+
+void initialise_motor_brake_modes(){
+    left_motors.set_brake_mode_all(pros::E_MOTOR_BRAKE_BRAKE);
+    right_motors.set_brake_mode_all(pros::E_MOTOR_BRAKE_BRAKE);
+    cascade_motors.set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
+    claw_motor.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+    active_toggle_motor.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+}
