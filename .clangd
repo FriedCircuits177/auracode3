@@ -1,0 +1,18 @@
+CompileFlags:
+  Add:
+    - -Iinclude
+    - -std=c++20
+    - -D_POSIX_THREADS
+    - -D_UNIX98_THREAD_MUTEX_ATTRIBUTES
+    - -D_POSIX_TIMERS
+    - -D_POSIX_MONOTONIC_CLOCK
+    - -D_PROS_INCLUDE_LIBLVGL_LLEMU_H
+    - -D_PROS_INCLUDE_LIBLVGL_LLEMU_HPP
+  Remove:
+    - -mcpu=*
+    - -mfpu=*
+    - -mfloat-abi=*
+    - -mthumb
+    - -ffunction-sections
+    - -fdata-sections
+    - -funwind-tables

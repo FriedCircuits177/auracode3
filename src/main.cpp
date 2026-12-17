@@ -20,16 +20,19 @@
 #include "auralib/definitions.h"
 #include "auralib/match_setup.h"
 #include "auralib/hardware_config.h"
+#include "auralib/lift.h"
 
 void initialize() {
-    imu.reset(true);
-    while (imu.is_calibrating()) {}
-
+    base.calibrate();
+    while (imu.is_calibrating()) {pros::delay(10);}
     initialise_field_values();
     init_auton_data();
     initialise_motor_brake_modes();
 
-    cascade_pid.start();
+    lift.zero();          // cascade is guaranteed fully down here
+    lift.start();
+    trailer_piston.set_value(false); //trailer defaults to UP (piston retracted)
+    passive_toggle_piston.set_value(false); //toggle piston defaults to RETRACTED, wings default UP, back toggle defaults UP
 }
 
 void disabled() {}

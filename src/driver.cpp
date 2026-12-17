@@ -2,12 +2,13 @@
 #include "auralib/driver.h"
 #include "auralib/hardware_config.h"
 #include "auralib/claw.h"
+#include "auralib/lift.h"
 #include "main.h"
 #include "pros/misc.h"
 
 void driver() {
     // Hold the cascade at its current height until manual control is used.
-    cascade_pid.setTarget(cascade_motors.get_position());
+    lift.hold();
 
     bool cascade_manual = false;
     bool r2_prev = false;
@@ -27,16 +28,15 @@ void driver() {
         const bool up = master.get_digital(pros::E_CONTROLLER_DIGITAL_UP);
         const bool down = master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN);
         if (l1) {
-            cascade_pid.setEnabled(false);
+            lift.setEnabled(false);
             cascade_motors.move(127);
             cascade_manual = true;
         } else if (l2) {
-            cascade_pid.setEnabled(false);
+            lift.setEnabled(false);
             cascade_motors.move(-127);
             cascade_manual = true;
         } else if (cascade_manual) {
-            cascade_pid.setTarget(cascade_motors.get_position());
-            cascade_pid.setEnabled(true);
+            lift.hold();
             cascade_manual = false;
         }
 
@@ -69,7 +69,7 @@ void driver() {
                 r2_release_time = pros::millis();
             }
             if (r2_timer_active && (pros::millis() - r2_release_time >= 1000)) {
-                cascade_pid.setTarget(0);
+                lift.lower();
                 r2_timer_active = false;
             }
         }
